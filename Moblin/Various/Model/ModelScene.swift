@@ -814,7 +814,10 @@ extension Model {
         }
         if let quickSwitchGroup = scene.quickSwitchGroup {
             for otherScene in enabledScenes where otherScene.quickSwitchGroup == quickSwitchGroup {
-                getBuiltinCameraDevices(videoSource: otherScene.videoSource, devices: &devices.devices)
+                getBuiltinCameraDevices(
+                    videoSource: otherScene.videoSource,
+                    devices: &devices.devices
+                )
                 getBuiltinCameraDevicesInScene(
                     scene: otherScene,
                     devices: &devices.devices,
@@ -836,7 +839,10 @@ extension Model {
         }
         for otherScene in getQuickSwitchScenes(scene: scene, resolver: resolver) {
             var devices: [CaptureDevice] = []
-            getBuiltinCameraDevices(videoSource: otherScene.videoSource, devices: &devices)
+            getBuiltinCameraDevices(
+                videoSource: otherScene.videoSource,
+                devices: &devices
+            )
             deviceIds.formUnion(devices.map(\.id))
             deviceIds.formUnion(getCameraPreviewWidgets(resolvedScene: resolver.resolve(otherScene))
                 .map(\.deviceId))
@@ -858,7 +864,10 @@ extension Model {
 
     private func getSceneBuiltinCameraDeviceIds(scene: SettingsScene, resolver: SceneResolver) -> Set<UUID> {
         var devices: [CaptureDevice] = []
-        getBuiltinCameraDevices(videoSource: scene.videoSource, devices: &devices)
+        getBuiltinCameraDevices(
+            videoSource: scene.videoSource,
+            devices: &devices
+        )
         getBuiltinCameraDevicesInScene(scene: scene, devices: &devices, resolver: resolver)
         return Set(devices.map(\.id))
     }
@@ -867,9 +876,7 @@ extension Model {
         var widgets: [CameraPreviewWidget] = []
         for widget in resolvedScene.localDrawnWidgets() where widget.widget.type == .videoSource {
             let videoSource = widget.widget.videoSource
-            guard let cameraId = videoSource.videoSource.getCaptureDeviceCameraId(),
-                  let device = AVCaptureDevice(uniqueID: cameraId)
-            else {
+            guard let device = getBuiltinCameraDevice(videoSource: videoSource.videoSource) else {
                 continue
             }
             var previewWidget = CameraPreviewWidget(
@@ -1851,20 +1858,31 @@ extension Model {
             let widget = drawnWidget.widget
             switch widget.type {
             case .videoSource:
-                getBuiltinCameraDevices(videoSource: widget.videoSource.videoSource, devices: &devices)
+                getBuiltinCameraDevices(
+                    videoSource: widget.videoSource.videoSource,
+                    devices: &devices
+                )
             case .vTuber:
-                getBuiltinCameraDevices(videoSource: widget.vTuber.videoSource, devices: &devices)
+                getBuiltinCameraDevices(
+                    videoSource: widget.vTuber.videoSource,
+                    devices: &devices
+                )
             case .pngTuber:
-                getBuiltinCameraDevices(videoSource: widget.pngTuber.videoSource, devices: &devices)
+                getBuiltinCameraDevices(
+                    videoSource: widget.pngTuber.videoSource,
+                    devices: &devices
+                )
             default:
                 break
             }
         }
     }
 
-    private func getBuiltinCameraDevices(videoSource: SettingsVideoSource, devices: inout [CaptureDevice]) {
-        if let cameraId = videoSource.getCaptureDeviceCameraId(),
-           let device = AVCaptureDevice(uniqueID: cameraId),
+    private func getBuiltinCameraDevices(
+        videoSource: SettingsVideoSource,
+        devices: inout [CaptureDevice]
+    ) {
+        if let device = getBuiltinCameraDevice(videoSource: videoSource),
            !devices.contains(where: { $0.device == device })
         {
             devices.append(makeCaptureDevice(device: device))

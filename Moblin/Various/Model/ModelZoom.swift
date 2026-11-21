@@ -90,11 +90,11 @@ extension Model {
                 setZoomXWhenInRange(x: preset.x)
                 switch getSelectedScene()?.videoSource.cameraPosition {
                 case .backTripleLowEnergy:
-                    attachBackTripleLowEnergyCamera(force: false)
+                    attachBackTripleLowEnergyCamera(force: false, selectLensForZoom: true)
                 case .backDualLowEnergy:
-                    attachBackDualLowEnergyCamera(force: false)
+                    attachBackDualLowEnergyCamera(force: false, selectLensForZoom: true)
                 case .backWideDualLowEnergy:
-                    attachBackWideDualLowEnergyCamera(force: false)
+                    attachBackWideDualLowEnergyCamera(force: false, selectLensForZoom: true)
                 default:
                     break
                 }

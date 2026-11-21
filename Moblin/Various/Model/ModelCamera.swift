@@ -933,14 +933,28 @@ extension Model {
         case let .external(id: id, name: _):
             getBuiltinCameraId(deviceUniqueId: id)
         case .backDualLowEnergy:
-            nil
+            getLowEnergyCameraId(cameraPosition: .backDualLowEnergy)
         case .backTripleLowEnergy:
-            nil
+            getLowEnergyCameraId(cameraPosition: .backTripleLowEnergy)
         case .backWideDualLowEnergy:
-            nil
+            getLowEnergyCameraId(cameraPosition: .backWideDualLowEnergy)
         case .none:
             noneCameraId
         }
+    }
+
+    func getBuiltinCameraDevice(videoSource: SettingsVideoSource) -> AVCaptureDevice? {
+        if let cameraId = videoSource.getCaptureDeviceCameraId() {
+            return AVCaptureDevice(uniqueID: cameraId)
+        }
+        return getLowEnergyCameraDevice(cameraPosition: videoSource.cameraPosition)
+    }
+
+    private func getLowEnergyCameraId(cameraPosition: SettingsSceneCameraPosition) -> UUID? {
+        guard let device = getLowEnergyCameraDevice(cameraPosition: cameraPosition) else {
+            return nil
+        }
+        return getBuiltinCameraId(deviceUniqueId: device.uniqueID)
     }
 
     func setExposureBias(bias: Float) {

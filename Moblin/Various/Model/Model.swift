@@ -576,6 +576,7 @@ final class Model: NSObject, ObservableObject {
     let createWidgetWizard = CreateWidgetWizard()
     let createSceneWizard = CreateSceneWizard()
     let zoom = Zoom()
+    var lowEnergyCameraDeviceTypeByPosition: [SettingsSceneCameraPosition: AVCaptureDevice.DeviceType] = [:]
     let camera = CameraState()
     let mediaPlayerPlayer = MediaPlayerPlayer()
     let musicPlaylist = MusicPlaylist()
@@ -2899,69 +2900,111 @@ final class Model: NSObject, ObservableObject {
         return false
     }
 
-    func attachBackTripleLowEnergyCamera(force: Bool = true) {
-        attachBackLowEnergyCamera(bestDeviceType: .builtInTripleCamera, force: force) { backX, switchOverX in
-            if backX < 1.0 {
-                .builtInUltraWideCamera
-            } else if backX < switchOverX {
-                .builtInWideAngleCamera
-            } else {
-                .builtInTelephotoCamera
-            }
-        }
+    func attachBackTripleLowEnergyCamera(force: Bool = true, selectLensForZoom: Bool = false) {
+        attachBackLowEnergyCamera(
+            lowEnergyCameraPosition: .backTripleLowEnergy,
+            force: force,
+            selectLensForZoom: selectLensForZoom
+        )
     }
 
-    func attachBackDualLowEnergyCamera(force: Bool = true) {
-        attachBackLowEnergyCamera(bestDeviceType: .builtInDualCamera, force: force) { backX, switchOverX in
-            if backX < switchOverX {
-                .builtInWideAngleCamera
-            } else {
-                .builtInTelephotoCamera
-            }
-        }
+    func attachBackDualLowEnergyCamera(force: Bool = true, selectLensForZoom: Bool = false) {
+        attachBackLowEnergyCamera(
+            lowEnergyCameraPosition: .backDualLowEnergy,
+            force: force,
+            selectLensForZoom: selectLensForZoom
+        )
     }
 
-    func attachBackWideDualLowEnergyCamera(force: Bool = true) {
-        attachBackLowEnergyCamera(bestDeviceType: .builtInDualWideCamera,
-                                  force: force)
-        { backX, switchOverX in
-            if backX < switchOverX {
-                .builtInUltraWideCamera
-            } else {
-                .builtInWideAngleCamera
-            }
-        }
+    func attachBackWideDualLowEnergyCamera(force: Bool = true, selectLensForZoom: Bool = false) {
+        attachBackLowEnergyCamera(
+            lowEnergyCameraPosition: .backWideDualLowEnergy,
+            force: force,
+            selectLensForZoom: selectLensForZoom
+        )
+    }
+
+    func getLowEnergyCameraDevice(cameraPosition: SettingsSceneCameraPosition) -> AVCaptureDevice? {
+        getBackLowEnergyCameraDevices(cameraPosition: cameraPosition)?.lens
     }
 
     private func attachBackLowEnergyCamera(
-        bestDeviceType: AVCaptureDevice.DeviceType,
+        lowEnergyCameraPosition: SettingsSceneCameraPosition,
         force: Bool,
-        getDeviceType: (Float, Float) -> AVCaptureDevice.DeviceType
+        selectLensForZoom: Bool
     ) {
         cameraPosition = .back
         lowEnergyCameraUpdateBackZoom(force: force)
         zoom.level.x = zoom.backX
-        guard let bestDevice = AVCaptureDevice.default(bestDeviceType, for: .video, position: .back),
-              let lastZoomFactor = bestDevice.virtualDeviceSwitchOverVideoZoomFactors.last
-        else {
-            return
-        }
-        let scale = bestDevice.getZoomFactorScale(hasUltraWideCamera: hasUltraWideBackCamera)
-        let switchOverX = (Float(truncating: lastZoomFactor) * scale).rounded()
-        let deviceType = getDeviceType(zoom.backX, switchOverX)
-        guard let device = AVCaptureDevice.default(deviceType, for: .video, position: .back),
+        guard let devices = getBackLowEnergyCameraDevices(
+                  cameraPosition: lowEnergyCameraPosition,
+                  selectLensForZoom: selectLensForZoom
+              ),
               let scene = getSelectedScene()
         else {
             return
         }
+        let device = devices.lens
         if !force, device == cameraDevice {
             return
         }
         cameraDevice = device
         cameraZoomLevelToXScale = device.getZoomFactorScale(hasUltraWideCamera: hasUltraWideBackCamera)
-        (cameraZoomXMinimum, cameraZoomXMaximum) = bestDevice
+        (cameraZoomXMinimum, cameraZoomXMaximum) = devices.virtual
             .getUIZoomRange(hasUltraWideCamera: hasUltraWideBackCamera)
         attachCameraFinalize(scene: scene, resolver: makeSceneResolver())
+    }
+
+    private func getBackLowEnergyCameraDevices(
+        cameraPosition: SettingsSceneCameraPosition,
+        selectLensForZoom: Bool = false
+    ) -> (virtual: AVCaptureDevice, lens: AVCaptureDevice)? {
+        let virtualDeviceType: AVCaptureDevice.DeviceType
+        switch cameraPosition {
+        case .backTripleLowEnergy:
+            virtualDeviceType = .builtInTripleCamera
+        case .backDualLowEnergy:
+            virtualDeviceType = .builtInDualCamera
+        case .backWideDualLowEnergy:
+            virtualDeviceType = .builtInDualWideCamera
+        default:
+            return nil
+        }
+        guard let virtual = AVCaptureDevice.default(virtualDeviceType, for: .video, position: .back),
+              let lastZoomFactor = virtual.virtualDeviceSwitchOverVideoZoomFactors.last
+        else {
+            return nil
+        }
+        let scale = virtual.getZoomFactorScale(hasUltraWideCamera: hasUltraWideBackCamera)
+        let switchOverX = (Float(truncating: lastZoomFactor) * scale).rounded()
+        let lensDeviceType: AVCaptureDevice.DeviceType
+        if !selectLensForZoom,
+           let selectedLensDeviceType = lowEnergyCameraDeviceTypeByPosition[cameraPosition]
+        {
+            lensDeviceType = selectedLensDeviceType
+        } else {
+            switch cameraPosition {
+            case .backTripleLowEnergy:
+                if zoom.backX < 1.0 {
+                    lensDeviceType = .builtInUltraWideCamera
+                } else if zoom.backX < switchOverX {
+                    lensDeviceType = .builtInWideAngleCamera
+                } else {
+                    lensDeviceType = .builtInTelephotoCamera
+                }
+            case .backDualLowEnergy:
+                lensDeviceType = zoom.backX < switchOverX ? .builtInWideAngleCamera : .builtInTelephotoCamera
+            case .backWideDualLowEnergy:
+                lensDeviceType = zoom.backX < switchOverX ? .builtInUltraWideCamera : .builtInWideAngleCamera
+            default:
+                return nil
+            }
+        }
+        lowEnergyCameraDeviceTypeByPosition[cameraPosition] = lensDeviceType
+        guard let lensDevice = AVCaptureDevice.default(lensDeviceType, for: .video, position: .back) else {
+            return nil
+        }
+        return (virtual, lensDevice)
     }
 
     func attachCamera(scene: SettingsScene, position: AVCaptureDevice.Position, resolver: SceneResolver) {
